@@ -1,125 +1,87 @@
-This page covers common commands for managing Active Directory computer objects.
+Every PC and server joined to the domain has its own account in AD. These commands change that account and never touch the machine itself.
 
-A computer object represents a device joined to the domain. The computer object is separate from the physical device itself.
+> ⚠️ **The `$` rule.** A computer's real account name ends in `$`, as in `PC-012$`.
+>
+> - Commands with **Computer** in the name (`Get-ADComputer`, `Set-ADComputer`) work without it.
+> - Shared commands (`Disable-ADAccount`, `Add-ADGroupMember`) need it.
+>
+> Use single quotes: `'PC-012$'`.
 
-## View a Computer Before Making Changes
-
-```powershell
-Get-ADComputer -Identity "<computer-name>" -Properties `
-    DNSHostName, Enabled, OperatingSystem, OperatingSystemVersion,
-    Description, LastLogonDate, DistinguishedName |
-    Select-Object Name, DNSHostName, Enabled, OperatingSystem,
-    OperatingSystemVersion, Description, LastLogonDate, DistinguishedName
-```
-
-## Create a Computer Object with `New-ADComputer`
+## Look up a computer
 
 ```powershell
-New-ADComputer `
-    -Name "PC-12345" `
-    -SamAccountName "PC-12345$" `
-    -Path "OU=Workstations,DC=example,DC=gov" `
-    -Description "Example workstation computer account"
+Get-ADComputer PC-012 -Properties OperatingSystem, LastLogonDate, Description
 ```
 
-### What Each Part Means
-
-| Parameter | Purpose |
-|---|---|
-| `-Name` | Sets the computer object's name in Active Directory. |
-| `-SamAccountName` | Sets the computer account name. Computer account names commonly end with a dollar sign (`$`). |
-| `-Path` | Specifies the OU where the computer object will be created. |
-| `-Description` | Adds a description to help identify the computer object. |
-
-Preview the command:
+Find several:
 
 ```powershell
-New-ADComputer `
-    -Name "PC-12345" `
-    -SamAccountName "PC-12345$" `
-    -Path "OU=Workstations,DC=example,DC=gov" `
-    -WhatIf
+Get-ADComputer -Filter 'Name -like "PC-*"'
+Get-ADComputer -Filter 'OperatingSystem -like "*Server*"' -Properties OperatingSystem
+Search-ADAccount -AccountInactive -TimeSpan 90.00:00:00 -ComputersOnly
 ```
 
-## Change Computer Properties with `Set-ADComputer`
+A laptop that has been in a drawer or off the network looks inactive too, so check before removing anything from that last list.
 
-Change a computer description:
+## Create one ahead of time
+
+Joining a PC to the domain normally creates its account. Create it yourself first if you want the PC to start in the right OU:
 
 ```powershell
-Set-ADComputer `
-    -Identity "<computer-name>" `
-    -Description "Assigned to approved business function"
+$newComputer = @{
+    Name           = 'PC-012'
+    SamAccountName = 'PC-012$'
+    Path           = 'OU=Workstations,DC=example,DC=com'
+    Description    = 'Front desk'
+}
+New-ADComputer @newComputer
 ```
 
-The `-Identity` value identifies the existing computer object that should be changed.
+The PC must be given exactly this name when it joins. The person joining it also needs rights over the existing account, so ask how your organization handles that.
 
-## Enable a Computer Account
+## Edit the description
 
 ```powershell
-Enable-ADAccount -Identity "<computer-name>"
+Set-ADComputer PC-012 -Description 'Front desk, replaced Jan 2027'
 ```
 
-Preview first:
+## Disable or enable
 
 ```powershell
-Enable-ADAccount -Identity "<computer-name>" -WhatIf
+Disable-ADAccount 'PC-012$'
+Enable-ADAccount 'PC-012$'
 ```
 
-Verify afterward:
+People can't sign in to a disabled computer with their domain accounts while it's connected to the network.
+
+## Move to another OU
 
 ```powershell
-Get-ADComputer -Identity "<computer-name>" -Properties Enabled |
-    Select-Object Name, Enabled
+Get-ADComputer PC-012 | Move-ADObject -TargetPath 'OU=Retired,DC=example,DC=com'
 ```
 
-## Disable a Computer Account
+A different OU can mean different Group Policy settings the next time the PC refreshes them.
+
+## Delete
 
 ```powershell
-Disable-ADAccount -Identity "<computer-name>" -Confirm
+Remove-ADComputer PC-012
 ```
 
-This disables the computer's AD account. It does not erase the device or remove software from the device.
+If that PC is still in use, domain sign-ins on it will break until it's joined again.
 
-Preview first:
+> ⚠️ **"Can perform the requested operation only on a leaf object"** means something is stored under the computer, often its **BitLocker recovery keys**. Deleting them could leave you unable to unlock the drive. Save any keys you need, then:
+>
+> ```powershell
+> Get-ADComputer PC-012 | Remove-ADObject -Recursive
+> ```
+
+## "The trust relationship failed"
+
+The PC and AD no longer agree on the computer's password. You usually don't need to delete the account. Sign in to the **PC itself** with a local admin account, open Windows PowerShell as Administrator, and run:
 
 ```powershell
-Disable-ADAccount -Identity "<computer-name>" -WhatIf
+Test-ComputerSecureChannel -Repair -Credential (Get-Credential)
 ```
 
-## Move a Computer Object to Another OU
-
-```powershell
-Move-ADObject `
-    -Identity "CN=PC-12345,OU=Workstations,DC=example,DC=gov" `
-    -TargetPath "OU=RetiredDevices,DC=example,DC=gov" `
-    -Confirm
-```
-
-### What Each Part Means
-
-| Parameter | Purpose |
-|---|---|
-| `-Identity` | The Distinguished Name of the computer object being moved. |
-| `-TargetPath` | The Distinguished Name of the destination OU. |
-| `-Confirm` | Prompts for confirmation before moving the object. |
-
-Verify the new location:
-
-```powershell
-Get-ADComputer -Identity "<computer-name>" -Properties DistinguishedName |
-    Select-Object Name, DistinguishedName
-```
-
-## Remove a Computer Object
-
-```powershell
-Remove-ADComputer -Identity "<computer-name>" -Confirm
-```
-
-Preview deletion first:
-
-```powershell
-Remove-ADComputer -Identity "<computer-name>" -WhatIf
-```
-
-Removing the computer object can affect domain join status, access, and asset-management processes. Follow approved procedures before deletion.
+Enter a domain account that is allowed to reset the computer.

@@ -1,147 +1,76 @@
-This page explains how to move and remove Active Directory objects.
+**On this page:** [Move](#move-something) · [Disable or delete?](#disable-or-delete) · [Delete](#delete-something) · [Restore](#restore-something-you-deleted)
 
-These actions can affect user access, group policy, delegated administration, scripts, applications, and records-management requirements. Always verify the object, preview the command, and follow approved change procedures.
+## Move something
 
-## Moving Objects with `Move-ADObject`
-
-`Move-ADObject` moves an existing Active Directory object to another OU or container.
-
-The command requires:
-
-- `-Identity`: The Distinguished Name of the object to move.
-- `-TargetPath`: The Distinguished Name of the destination OU or container.
-
-## Move a User
+Look up the object, then send it to its new OU:
 
 ```powershell
-Move-ADObject `
-    -Identity "CN=Jane Smith,OU=Users,DC=example,DC=gov" `
-    -TargetPath "OU=NewDepartment,DC=example,DC=gov" `
-    -Confirm
+Get-ADUser jsmith | Move-ADObject -TargetPath 'OU=Sales,DC=example,DC=com'
 ```
 
-Preview first:
+For other types, change the first part to `Get-ADComputer PC-012` or `Get-ADGroup 'App-Users'`. OUs have [an extra step](Organizational-Unit-Administration#move-an-ou).
 
-```powershell
-Move-ADObject `
-    -Identity "CN=Jane Smith,OU=Users,DC=example,DC=gov" `
-    -TargetPath "OU=NewDepartment,DC=example,DC=gov" `
-    -WhatIf
-```
-
-## Move a Computer
-
-```powershell
-Move-ADObject `
-    -Identity "CN=PC-12345,OU=Workstations,DC=example,DC=gov" `
-    -TargetPath "OU=RetiredDevices,DC=example,DC=gov" `
-    -Confirm
-```
-
-## Move a Group
-
-```powershell
-Move-ADObject `
-    -Identity "CN=Example Application Users,OU=Groups,DC=example,DC=gov" `
-    -TargetPath "OU=ArchivedGroups,DC=example,DC=gov" `
-    -Confirm
-```
-
-## Find an Object's Distinguished Name
-
-Find a user Distinguished Name:
-
-```powershell
-Get-ADUser -Identity <username> -Properties DistinguishedName |
-    Select-Object Name, DistinguishedName
-```
-
-Find a computer Distinguished Name:
-
-```powershell
-Get-ADComputer -Identity "<computer-name>" -Properties DistinguishedName |
-    Select-Object Name, DistinguishedName
-```
-
-Find a group Distinguished Name:
-
-```powershell
-Get-ADGroup -Identity "<group-name>" -Properties DistinguishedName |
-    Select-Object Name, DistinguishedName
-```
-
-## Verify an Object's Location After Moving It
-
-```powershell
-Get-ADUser -Identity <username> -Properties DistinguishedName |
-    Select-Object Name, SamAccountName, DistinguishedName
-```
-
-## Removing Objects
-
-Removing an AD object deletes the object from Active Directory. It is different from disabling an account.
-
-| Action | Result |
+| Stays the same | Can change |
 |---|---|
-| Disable an account | The object remains in AD, but the account cannot sign in. |
-| Remove an object | The object is deleted from AD. |
+| Password, username, group memberships | DN |
+| Access that comes from groups | Group Policy settings |
+| SID and GUID | Who is allowed to manage it |
 
-## Remove a User
+## Disable or delete?
 
-```powershell
-Remove-ADUser -Identity <username> -Confirm
+```mermaid
+flowchart LR
+    A["✅ Active"] -- "Disable-ADAccount" --> B["⏸️ Disabled<br/>keeps everything"]
+    B -- "Enable-ADAccount" --> A
+    B -- "Remove-ADUser" --> C["🗑️ Deleted"]
+    C -- "Restore-ADObject<br/>only if the Recycle Bin was on" --> B
 ```
 
-Preview first:
+Disable when you can. It stops sign-ins and you can reverse it in seconds. Many organizations disable an account, move it to a "Disabled" OU, and delete it after a set time. Ask what your waiting period is, since there may be legal or records rules behind it.
+
+## Delete something
 
 ```powershell
-Remove-ADUser -Identity <username> -WhatIf
+Remove-ADUser jsmith
+Remove-ADGroup 'App-Users'
+Remove-ADComputer PC-012
 ```
 
-## Remove a Group
+PowerShell asks you to confirm each one. Before answering yes, check whether the Recycle Bin is on (next section), because that decides whether you can get it back.
+
+Have a look at the notes on [groups](Group-Administration-and-Membership#delete-a-group), [computers](Computer-Account-Administration#delete) and [OUs](Organizational-Unit-Administration#delete-an-ou) as well. Each has its own catch.
+
+## Restore something you deleted
+
+This depends on the **AD Recycle Bin**, which is off until someone turns it on. Check:
 
 ```powershell
-Remove-ADGroup -Identity "<group-name>" -Confirm
+Get-ADOptionalFeature -Filter 'Name -like "Recycle*"' | Select-Object Name, EnabledScopes
 ```
 
-Preview first:
+If `EnabledScopes` has a value, it's on. Find the object:
 
 ```powershell
-Remove-ADGroup -Identity "<group-name>" -WhatIf
+$find = @{
+    Filter                = 'SamAccountName -eq "jsmith"'
+    IncludeDeletedObjects = $true
+    Properties            = 'LastKnownParent', 'whenChanged'
+}
+$deleted = Get-ADObject @find
+$deleted | Format-List Name, LastKnownParent, whenChanged
 ```
 
-## Remove a Computer
+If that shows the right object, and only that one, bring it back:
 
 ```powershell
-Remove-ADComputer -Identity "<computer-name>" -Confirm
+$deleted | Restore-ADObject
 ```
 
-Preview first:
+It returns to its old OU with its groups and permissions. If that OU was deleted too, restore the OU first, or pick another place with `-TargetPath`.
 
-```powershell
-Remove-ADComputer -Identity "<computer-name>" -WhatIf
-```
+- Objects are usually kept for 180 days. Your organization may have changed that.
+- Only things deleted **after** the Recycle Bin was turned on can be restored this way.
+- Viewing and restoring deleted objects normally takes high-level admin rights.
+- Turning the Recycle Bin on is permanent and affects the whole forest, so that decision belongs to whoever runs your AD.
 
-## Remove an OU
-
-```powershell
-Remove-ADOrganizationalUnit `
-    -Identity "OU=Example Department,DC=example,DC=gov" `
-    -Confirm
-```
-
-Preview first:
-
-```powershell
-Remove-ADOrganizationalUnit `
-    -Identity "OU=Example Department,DC=example,DC=gov" `
-    -WhatIf
-```
-
-Before deleting any object, confirm:
-
-1. The object is the correct one.
-2. The object is no longer needed.
-3. Required records, approvals, and retention requirements have been addressed.
-4. The deletion will not interrupt authorized access, applications, or operational processes.
-5. The object is not protected from accidental deletion, unless removal of that protection is approved and necessary.
+If it's off, tell your AD administrators right away. They may be able to recover from a backup. Creating a new account with the same name won't bring the old access back.

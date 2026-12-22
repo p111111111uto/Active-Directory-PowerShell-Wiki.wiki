@@ -1,131 +1,80 @@
-This page covers commands for creating, updating, protecting, moving, and removing Active Directory Organizational Units, or OUs.
+An OU is a folder for AD objects. OUs exist for two reasons: to apply Group Policy to everything inside, and to let someone manage only that part of AD.
 
-An OU is a container that can hold users, groups, computers, and other OUs.
+An OU can't be given access to a file or an app. That's what [groups](Group-Administration-and-Membership) are for.
 
-## View Existing OUs
-
-```powershell
-Get-ADOrganizationalUnit -Filter * |
-    Select-Object Name, DistinguishedName, ProtectedFromAccidentalDeletion
-```
-
-## Create an OU with `New-ADOrganizationalUnit`
+## List OUs
 
 ```powershell
-New-ADOrganizationalUnit `
-    -Name "Example Department" `
-    -Path "DC=example,DC=gov" `
-    -ProtectedFromAccidentalDeletion $true `
-    -Description "OU for Example Department objects"
+Get-ADOrganizationalUnit -Filter * -Properties CanonicalName |
+    Sort-Object CanonicalName |
+    Select-Object CanonicalName
 ```
 
-### What Each Part Means
+Sorting by `CanonicalName` puts each OU under its parent, so the list reads like a folder tree.
 
-| Parameter | Purpose |
-|---|---|
-| `-Name` | Sets the OU name. |
-| `-Path` | Specifies where the OU will be created. In this example, it is created directly under the domain. |
-| `-ProtectedFromAccidentalDeletion $true` | Enables protection intended to reduce accidental deletion or movement. |
-| `-Description` | Documents the purpose of the OU. |
-
-Preview the command:
+See what's directly inside one:
 
 ```powershell
-New-ADOrganizationalUnit `
-    -Name "Example Department" `
-    -Path "DC=example,DC=gov" `
-    -ProtectedFromAccidentalDeletion $true `
-    -WhatIf
+Get-ADObject -Filter * -SearchBase 'OU=Staff,DC=example,DC=com' -SearchScope OneLevel
 ```
 
-## Create a Child OU
+## Create an OU
 
 ```powershell
-New-ADOrganizationalUnit `
-    -Name "Users" `
-    -Path "OU=Example Department,DC=example,DC=gov" `
-    -ProtectedFromAccidentalDeletion $true
+$newOU = @{
+    Name                            = 'Interns'
+    Path                            = 'OU=Staff,DC=example,DC=com'   # the parent
+    Description                     = 'Summer program'
+    ProtectedFromAccidentalDeletion = $true
+}
+New-ADOrganizationalUnit @newOU
 ```
 
-This creates an OU named `Users` inside the `Example Department` OU.
+To create it at the top level, use the domain itself as the path: `'DC=example,DC=com'`.
 
-## Change an OU Description
+## Edit or rename
+
+OU commands need the full DN. A plain name like `Interns` won't work.
 
 ```powershell
-Set-ADOrganizationalUnit `
-    -Identity "OU=Example Department,DC=example,DC=gov" `
-    -Description "Updated purpose and ownership information"
+$ou = 'OU=Interns,OU=Staff,DC=example,DC=com'
+Set-ADOrganizationalUnit $ou -Description 'Summer and winter programs'
+Rename-ADObject $ou -NewName 'Students'
 ```
 
-`-Identity` identifies the existing OU by its Distinguished Name.
+Renaming or moving an OU changes the DN of everything in it. Scripts and apps that have the old path written in them will stop finding it.
 
-## View Accidental-Deletion Protection
+## Deletion protection
+
+A protected OU can't be moved or deleted. Both fail with **"Access is denied"**, even for admins. Find OUs without protection:
 
 ```powershell
-Get-ADOrganizationalUnit `
-    -Identity "OU=Example Department,DC=example,DC=gov" `
-    -Properties ProtectedFromAccidentalDeletion |
-    Select-Object Name, DistinguishedName, ProtectedFromAccidentalDeletion
+Get-ADOrganizationalUnit -Filter * -Properties ProtectedFromAccidentalDeletion |
+    Where-Object { -not $_.ProtectedFromAccidentalDeletion } |
+    Select-Object DistinguishedName
 ```
-
-## Change Accidental-Deletion Protection
-
-Enable protection:
-
-```powershell
-Set-ADOrganizationalUnit `
-    -Identity "OU=Example Department,DC=example,DC=gov" `
-    -ProtectedFromAccidentalDeletion $true
-```
-
-Disable protection:
-
-```powershell
-Set-ADOrganizationalUnit `
-    -Identity "OU=Example Department,DC=example,DC=gov" `
-    -ProtectedFromAccidentalDeletion $false
-```
-
-`$true` means enabled. `$false` means disabled.
-
-Only disable deletion protection when authorized and when it is necessary for an approved administrative action.
 
 ## Move an OU
 
-```powershell
-Move-ADObject `
-    -Identity "OU=Example Department,DC=example,DC=gov" `
-    -TargetPath "OU=Headquarters,DC=example,DC=gov" `
-    -Confirm
-```
-
-This moves the specified OU into the destination OU.
-
-Preview first:
+Turn protection off, move it, then turn it back on. The DN is different after the move.
 
 ```powershell
-Move-ADObject `
-    -Identity "OU=Example Department,DC=example,DC=gov" `
-    -TargetPath "OU=Headquarters,DC=example,DC=gov" `
-    -WhatIf
+Set-ADOrganizationalUnit 'OU=Interns,OU=Staff,DC=example,DC=com' -ProtectedFromAccidentalDeletion $false
+Move-ADObject 'OU=Interns,OU=Staff,DC=example,DC=com' -TargetPath 'OU=HR,DC=example,DC=com'
+Set-ADOrganizationalUnit 'OU=Interns,OU=HR,DC=example,DC=com' -ProtectedFromAccidentalDeletion $true
 ```
 
-Moving OUs can affect delegated administration, Group Policy application, scripts, and organizational processes. Confirm the impact before moving an OU.
+Everything inside moves too, and may pick up different Group Policy settings and different managers.
 
-## Remove an OU
+## Delete an OU
+
+Move out anything you want to keep, then:
 
 ```powershell
-Remove-ADOrganizationalUnit `
-    -Identity "OU=Example Department,DC=example,DC=gov" `
-    -Confirm
+$ou = 'OU=Interns,OU=Staff,DC=example,DC=com'
+Get-ADObject -Filter * -SearchBase $ou      # should list only the OU itself
+Set-ADOrganizationalUnit $ou -ProtectedFromAccidentalDeletion $false
+Remove-ADOrganizationalUnit $ou
 ```
 
-Preview first:
-
-```powershell
-Remove-ADOrganizationalUnit `
-    -Identity "OU=Example Department,DC=example,DC=gov" `
-    -WhatIf
-```
-
-An OU may need to be empty and may have accidental-deletion protection enabled. Follow approved procedures before attempting removal.
+> 🛑 **Be very careful with `-Recursive`.** It deletes the OU and everything inside, including users, computers and child OUs that have deletion protection turned on.

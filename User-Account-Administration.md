@@ -1,235 +1,109 @@
-This page covers common commands for creating and managing Active Directory user accounts.
+First time making changes? Read [Making changes safely](Making-Changes-Safely) first.
 
-Use these commands only when you have the required delegated permissions and the action is authorized.
+**On this page:** [Unlock](#unlock-an-account) · [Reset password](#reset-a-password) · [Create](#create-a-user) · [Edit](#edit-details) · [Disable](#disable-or-enable-an-account) · [Expiration](#set-an-expiration-date)
 
-## Important Terms
-
-| Term | Meaning |
-|---|---|
-| User object | The Active Directory object representing a user account. |
-| `SamAccountName` | The traditional Windows username, such as `jsmith`. |
-| `UserPrincipalName` | The sign-in name, often formatted like an email address, such as `jsmith@example.gov`. |
-| Distinguished Name | The full AD location of an object, such as `CN=Jane Smith,OU=Users,DC=example,DC=gov`. |
-| OU | Organizational Unit. A container used to organize AD objects. |
-| Identity | A value that identifies the object PowerShell should work with. |
-
-## Create a User with `New-ADUser`
-
-`New-ADUser` creates a new user object in Active Directory.
+## Unlock an account
 
 ```powershell
-New-ADUser `
-    -Name "Jane Smith" `
-    -GivenName "Jane" `
-    -Surname "Smith" `
-    -DisplayName "Jane Smith" `
-    -SamAccountName "jsmith" `
-    -UserPrincipalName "jsmith@example.gov" `
-    -Path "OU=Users,DC=example,DC=gov" `
-    -Enabled $true `
-    -AccountPassword (Read-Host -AsSecureString "Enter initial password")
+Unlock-ADAccount jsmith
 ```
 
-### What Each Part Means
+This clears a lockout from too many wrong passwords. The password stays the same.
 
-| Parameter | Purpose |
-|---|---|
-| `-Name` | Sets the name of the AD object. This is often the Common Name, or CN, of the object. |
-| `-GivenName` | Sets the user's first name. |
-| `-Surname` | Sets the user's last name. |
-| `-DisplayName` | Sets the friendly name displayed in directories and address lists. |
-| `-SamAccountName` | Sets the traditional username used in many Windows environments. |
-| `-UserPrincipalName` | Sets the user's sign-in name, often in an email-like format. |
-| `-Path` | Specifies the OU or container where the new user object will be created. |
-| `-Enabled $true` | Creates the account in an enabled state. |
-| `-AccountPassword` | Sets the account's initial password. |
+If it locks again within minutes, something is still using the old password. Common culprits are a phone's email app, a mapped drive, or a session left open on another PC.
 
-### Why `Read-Host -AsSecureString` Is Used
+## Reset a password
 
 ```powershell
-Read-Host -AsSecureString "Enter initial password"
+$password = Read-Host 'New password' -AsSecureString
+Set-ADAccountPassword jsmith -Reset -NewPassword $password
+Set-ADUser jsmith -ChangePasswordAtLogon $true
 ```
 
-This prompts the operator to enter a password without showing it as plain text in the console.
+- `Read-Host -AsSecureString` hides what you type and keeps it out of your command history.
+- `-Reset` means you don't need the old password.
+- The last line makes them pick their own password at next sign-in. It won't work on accounts set to `PasswordNeverExpires`.
 
-### Preview a New User Command
+A reset doesn't unlock the account. If it's locked too, run `Unlock-ADAccount` as well.
+
+## Create a user
 
 ```powershell
-New-ADUser `
-    -Name "Jane Smith" `
-    -SamAccountName "jsmith" `
-    -Path "OU=Users,DC=example,DC=gov" `
-    -WhatIf
+$newUser = @{
+    Name                  = 'Jane Smith'
+    GivenName             = 'Jane'
+    Surname               = 'Smith'
+    DisplayName           = 'Jane Smith'
+    SamAccountName        = 'jsmith'                       # username
+    UserPrincipalName     = 'jsmith@example.com'           # sign-in name
+    Path                  = 'OU=Staff,DC=example,DC=com'   # OU to create it in
+    AccountPassword       = Read-Host 'First password' -AsSecureString
+    ChangePasswordAtLogon = $true
+    Enabled               = $true
+}
+New-ADUser @newUser
 ```
 
-## View an Existing User Before Making Changes
+Only `Name` is strictly required, but an account made without a password stays disabled.
+
+> ⚠️ **If the password breaks the rules, you get an error and the account is still created, but disabled.** Don't run the command again. Set a better password, then enable it:
+>
+> ```powershell
+> Set-ADAccountPassword jsmith -Reset -NewPassword (Read-Host 'New password' -AsSecureString)
+> Enable-ADAccount jsmith
+> ```
+
+**Check locally:** the OU path, how usernames are built, the part after `@`, and the password rules. [Your environment](Your-Environment) shows how to find each one.
+
+## Edit details
 
 ```powershell
-Get-ADUser -Identity <username> -Properties `
-    DisplayName, Department, Title, Manager, Enabled, DistinguishedName |
-    Select-Object Name, SamAccountName, DisplayName, Department, Title,
-    Manager, Enabled, DistinguishedName
+Set-ADUser jsmith -Title 'Team Lead' -Department 'IT' -Office 'Headquarters'
+Set-ADUser jsmith -Manager bjones
+Set-ADUser jsmith -Clear title        # empty a field
 ```
 
-Review the returned object before changing it.
+### Fields without their own parameter
 
-## Change User Properties with `Set-ADUser`
-
-`Set-ADUser` changes properties on an existing user object.
-
-### Change a Title
+Custom fields go through `-Replace`, using the attribute's name in AD:
 
 ```powershell
-Set-ADUser -Identity <username> -Title "Systems Administrator"
+Set-ADUser jsmith -Replace @{ extensionAttribute1 = 'Contractor' }
 ```
 
-### Change a Department
+What these fields are for, and whether they exist, is up to your organization.
+
+> 💡 The name in AD sometimes differs from the PowerShell one. `-Office` is `physicalDeliveryOfficeName`, `-Surname` is `sn` and `-EmailAddress` is `mail`. `-Clear` and `-Replace` need the AD version.
+
+### Change a name
+
+`Set-ADUser` updates the last name and display name. The object's own name needs `Rename-ADObject`:
 
 ```powershell
-Set-ADUser -Identity <username> -Department "Information Technology"
+Set-ADUser jsmith -Surname 'Lee' -DisplayName 'Jane Lee'
+Get-ADUser jsmith | Rename-ADObject -NewName 'Jane Lee'
 ```
 
-### Change Multiple Properties
+The username is still `jsmith`. Changing that can affect email, profiles and other systems, so ask first.
+
+## Disable or enable an account
 
 ```powershell
-Set-ADUser `
-    -Identity <username> `
-    -Title "Systems Administrator" `
-    -Department "Information Technology" `
-    -Office "Headquarters"
+Disable-ADAccount jsmith
+Enable-ADAccount jsmith
 ```
 
-`-Identity` identifies the user to modify. The other parameters describe the values to set on that user.
+Disabling keeps the account, its groups and its settings, so it's easy to reverse. When someone leaves, disable first and [delete later](Moving-and-Deleting-AD-Objects#disable-or-delete), if at all.
 
-### Set a Description
+Someone already signed in may stay connected for a while. In an urgent case, sign them out of their devices too.
+
+## Set an expiration date
+
+Useful for contractors and interns.
 
 ```powershell
-Set-ADUser `
-    -Identity <username> `
-    -Description "Updated through approved request <ticket-number>"
+Set-ADAccountExpiration jsmith -DateTime '2027-07-01'   # last working day: June 30
+Clear-ADAccountExpiration jsmith                        # never expire
 ```
 
-A clear description can help future administrators understand why an object was changed. Follow local requirements for ticket references and descriptions.
-
-### Set an Account Expiration Date
-
-```powershell
-Set-ADUser `
-    -Identity <username> `
-    -AccountExpirationDate "12/31/2027"
-```
-
-This sets the date when the user account will expire.
-
-### Clear an Account Expiration Date
-
-```powershell
-Set-ADUser -Identity <username> -AccountExpirationDate $null
-```
-
-`$null` means no value. In this case, it removes the configured expiration date.
-
-## Enable a User Account
-
-```powershell
-Enable-ADAccount -Identity <username>
-```
-
-Use `Enable-ADAccount` when an existing AD account is disabled and has been approved for reactivation.
-
-Preview first:
-
-```powershell
-Enable-ADAccount -Identity <username> -WhatIf
-```
-
-Verify afterward:
-
-```powershell
-Get-ADUser -Identity <username> -Properties Enabled |
-    Select-Object Name, SamAccountName, Enabled
-```
-
-## Disable a User Account
-
-```powershell
-Disable-ADAccount -Identity <username> -Confirm
-```
-
-This disables the AD account. It does not delete the user object.
-
-Preview first:
-
-```powershell
-Disable-ADAccount -Identity <username> -WhatIf
-```
-
-Verify afterward:
-
-```powershell
-Get-ADUser -Identity <username> -Properties Enabled |
-    Select-Object Name, SamAccountName, Enabled
-```
-
-## Unlock a User Account
-
-```powershell
-Unlock-ADAccount -Identity <username>
-```
-
-This removes the account lockout condition. It does not reset the password, enable a disabled account, or change group memberships.
-
-Check lockout status before and after:
-
-```powershell
-Get-ADUser -Identity <username> -Properties LockedOut |
-    Select-Object Name, SamAccountName, LockedOut
-```
-
-## Reset a User Password
-
-```powershell
-Set-ADAccountPassword `
-    -Identity <username> `
-    -Reset `
-    -NewPassword (Read-Host -AsSecureString "Enter temporary password")
-```
-
-### What Each Part Means
-
-| Parameter | Purpose |
-|---|---|
-| `-Identity <username>` | Identifies the account whose password is being changed. |
-| `-Reset` | Indicates an administrative password reset rather than a user changing their own password. |
-| `-NewPassword` | Supplies the new password as a secure string. |
-| `Read-Host -AsSecureString` | Prompts securely for the password rather than storing it in plain text. |
-
-## Require Password Change at Next Sign-In
-
-```powershell
-Set-ADUser -Identity <username> -ChangePasswordAtLogon $true
-```
-
-`$true` is a PowerShell Boolean value meaning “true” or “enabled.”
-
-To remove that requirement:
-
-```powershell
-Set-ADUser -Identity <username> -ChangePasswordAtLogon $false
-```
-
-## Remove a User Object
-
-`Remove-ADUser` deletes a user object from Active Directory.
-
-```powershell
-Remove-ADUser -Identity <username> -Confirm
-```
-
-Because deletion can have significant effects, use `-WhatIf` first.
-
-```powershell
-Remove-ADUser -Identity <username> -WhatIf
-```
-
-Follow approved retention, records, offboarding, and change-management procedures before deleting an account object.
+> ⚠️ **Use the day after their last day.** A date without a time means midnight at the *start* of that day. The Active Directory Users and Computers window shows the same setting as "End of June 30", so the two look one day apart.
