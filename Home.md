@@ -1,19 +1,19 @@
-A plain-language reference for managing Active Directory from PowerShell. Look up the task, copy the command, swap in your own names.
+A reference/guide for managing Active Directory from PowerShell. Look up the task, copy the command, swap in the respective names for your environment.
 
-## I need to...
+## Quick Reference
 
 | Task | Command | Details |
 |---|---|---|
-| 🔍 Look someone up | `Get-ADUser jsmith` | [Finding objects](Finding-Objects) |
-| 🔓 Unlock an account | `Unlock-ADAccount jsmith` | [Users](User-Account-Administration#unlock-an-account) |
-| 🔑 Reset a password | `Set-ADAccountPassword` | [Users](User-Account-Administration#reset-a-password) |
-| 👤 Create a user | `New-ADUser` | [Users](User-Account-Administration#create-a-user) |
-| 🚪 Disable someone who left | `Disable-ADAccount jsmith` | [Users](User-Account-Administration#disable-or-enable-an-account) |
-| 👥 Add someone to a group | `Add-ADGroupMember 'App-Users' -Members jsmith` | [Groups](Group-Administration-and-Membership#add-or-remove-members) |
-| 💻 Manage a computer account | `Get-ADComputer PC-012` | [Computers](Computer-Account-Administration) |
-| 📁 Create or change an OU | `New-ADOrganizationalUnit` | [OUs](Organizational-Unit-Administration) |
-| 📦 Move, delete or restore something | `Move-ADObject` | [Moving and deleting](Moving-and-Deleting-AD-Objects) |
-| 🚑 Make sense of an error | | [Troubleshooting](Troubleshooting) |
+| Look someone up | `Get-ADUser jsmith` | [Finding objects](Finding-Objects) |
+| Unlock an account | `Unlock-ADAccount jsmith` | [Users](User-Account-Administration#unlock-an-account) |
+| Reset a password | `Set-ADAccountPassword` | [Users](User-Account-Administration#reset-a-password) |
+| Create a user | `New-ADUser` | [Users](User-Account-Administration#create-a-user) |
+| Disable an account | `Disable-ADAccount jsmith` | [Users](User-Account-Administration#disable-or-enable-an-account) |
+| Add someone to a group | `Add-ADGroupMember 'App-Users' -Members jsmith` | [Groups](Group-Administration-and-Membership#add-or-remove-members) |
+| Manage a computer account | `Get-ADComputer PC-012` | [Computers](Computer-Account-Administration) |
+| Create or change an OU | `New-ADOrganizationalUnit` | [OUs](Organizational-Unit-Administration) |
+| Move, delete or restore something | `Move-ADObject` | [Moving and deleting](Moving-and-Deleting-AD-Objects) |
+| Make sense of an error | | [Troubleshooting](Troubleshooting) |
 
 Already know what you're doing and just forgot the syntax? Use the **[cheat sheet](Cheat-Sheet)**.
 
