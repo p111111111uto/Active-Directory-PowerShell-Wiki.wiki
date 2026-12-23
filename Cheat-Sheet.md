@@ -1,80 +1,94 @@
-Just the commands. Names such as `jsmith` are [examples](Home#names-used-in-the-examples). Add `-WhatIf` to anything marked ✏️ to preview it.
+Commands only, grouped by task. The section links lead to full explanations. Replace the [example names](Home#names-used-in-the-examples) with your own, and add `-WhatIf` to any command that makes changes in order to preview it.
 
-## Find
+## Find objects
+
+[Full explanation](Finding-Objects)
 
 ```powershell
-Get-ADUser jsmith                                    # by username
-Get-ADUser jsmith -Properties *                      # everything about one user
+Get-ADUser -Identity jsmith                          # one user, by username
+Get-ADUser -Identity jsmith -Properties *            # one user, all properties
 Get-ADUser -Filter 'Name -like "*Smith*"'            # by part of a name
-Get-ADUser -Filter 'Department -eq "IT"'             # by any property
-Get-ADUser -Filter * -SearchBase 'OU=Staff,DC=example,DC=com'   # in one OU
-Get-ADComputer PC-012                                # a computer
-Get-ADGroup -Filter 'Name -like "App-*"'             # groups by name
+Get-ADUser -Filter 'Department -eq "IT"'             # by an exact value
+Get-ADUser -Filter * -SearchBase 'OU=Staff,DC=example,DC=com'   # all users in an OU
+Get-ADComputer -Identity PC-012                      # one computer
+Get-ADGroup -Filter 'Name -like "App-*"'             # groups, by name
 Get-ADOrganizationalUnit -Filter *                   # all OUs
 ```
 
-## Find problems
+## Find accounts by status
+
+[Full explanation](Finding-Objects#find-accounts-by-status)
 
 ```powershell
-Search-ADAccount -LockedOut
-Search-ADAccount -AccountDisabled
-Search-ADAccount -PasswordExpired
-Search-ADAccount -AccountInactive -TimeSpan 90.00:00:00
+Search-ADAccount -LockedOut                                  # locked
+Search-ADAccount -AccountDisabled                            # disabled
+Search-ADAccount -PasswordExpired                            # password expired
+Search-ADAccount -AccountInactive -TimeSpan 90.00:00:00      # unused for 90 days
 ```
 
-## Users ✏️
+## Manage users
+
+[Full explanation](User-Account-Administration). To create a user, see [this example](User-Account-Administration#create-a-user).
 
 ```powershell
-Unlock-ADAccount jsmith
-Set-ADAccountPassword jsmith -Reset -NewPassword (Read-Host 'New password' -AsSecureString)
-Set-ADUser jsmith -ChangePasswordAtLogon $true
-Set-ADUser jsmith -Title 'Team Lead' -Department 'IT'
-Disable-ADAccount jsmith
-Enable-ADAccount jsmith
-Set-ADAccountExpiration jsmith -DateTime '2027-07-01'   # last day is June 30
-Clear-ADAccountExpiration jsmith
+Unlock-ADAccount -Identity jsmith                                      # clear a lockout
+Set-ADAccountPassword -Identity jsmith -Reset -NewPassword (Read-Host -Prompt 'New password' -AsSecureString)
+Set-ADUser -Identity jsmith -ChangePasswordAtLogon $true               # require a new password
+Set-ADUser -Identity jsmith -Title 'Team Lead' -Department 'IT'        # edit details
+Disable-ADAccount -Identity jsmith                                     # prevent sign-in
+Enable-ADAccount -Identity jsmith                                      # allow sign-in
+Set-ADAccountExpiration -Identity jsmith -DateTime '2027-07-01'        # last day of access: June 30
+Clear-ADAccountExpiration -Identity jsmith                             # remove the expiration date
 ```
 
-[Creating a user](User-Account-Administration#create-a-user) needs more settings.
+## Manage groups
 
-## Groups
+[Full explanation](Group-Administration-and-Membership)
 
 ```powershell
-Get-ADGroupMember 'App-Users'                        # who is in it
-Get-ADGroupMember 'App-Users' -Recursive             # including nested groups
-Get-ADPrincipalGroupMembership jsmith                # what someone is in
-Add-ADGroupMember 'App-Users' -Members jsmith        # ✏️
-Remove-ADGroupMember 'App-Users' -Members jsmith     # ✏️
+Get-ADGroupMember -Identity 'App-Users'                        # direct members
+Get-ADGroupMember -Identity 'App-Users' -Recursive             # includes nested groups
+Get-ADPrincipalGroupMembership -Identity jsmith                # groups of a user
+Add-ADGroupMember -Identity 'App-Users' -Members jsmith        # add a member
+Remove-ADGroupMember -Identity 'App-Users' -Members jsmith     # remove a member
 ```
 
-## Computers ✏️
+## Manage computers
+
+[Full explanation](Computer-Account-Administration)
 
 ```powershell
-Set-ADComputer PC-012 -Description 'Front desk'
-Disable-ADAccount 'PC-012$'                          # note the $
-Remove-ADComputer PC-012
+Set-ADComputer -Identity PC-012 -Description 'Front desk'      # edit the description
+Disable-ADAccount -Identity 'PC-012$'                          # the $ is required here
+Remove-ADComputer -Identity PC-012                             # delete the account
 ```
 
-## Move and delete ✏️
+## Move and delete
+
+[Full explanation](Moving-and-Deleting-AD-Objects)
 
 ```powershell
-Get-ADUser jsmith | Move-ADObject -TargetPath 'OU=Sales,DC=example,DC=com'
-Remove-ADUser jsmith
+Get-ADUser -Identity jsmith | Move-ADObject -TargetPath 'OU=Sales,DC=example,DC=com'   # move
+Remove-ADUser -Identity jsmith                                                         # delete
 ```
 
-## My domain
+## View domain information
+
+[Full explanation](Your-Environment)
 
 ```powershell
-Get-ADDomain
-Get-ADDefaultDomainPasswordPolicy
-Get-ADDomainController -Filter *
+Get-ADDomain                          # domain name and default locations
+Get-ADDefaultDomainPasswordPolicy     # password and lockout rules
+Get-ADDomainController -Filter *      # all domain controllers
 ```
 
-## Useful endings
+## Format the output
+
+[Full explanation](Syntax-Reference#commands-that-format-or-export-results)
 
 ```powershell
-Get-ADUser jsmith | Format-List                                     # one property per line
-Get-ADUser -Filter * | Select-Object Name, Enabled                  # pick columns
-Get-ADUser -Filter * | Sort-Object Name                             # sort
-Get-ADUser -Filter * | Export-Csv .\users.csv -NoTypeInformation    # open in Excel
+Get-ADUser -Identity jsmith | Format-List                                 # one property per line
+Get-ADUser -Filter * | Select-Object -Property Name, Enabled              # chosen columns
+Get-ADUser -Filter * | Sort-Object -Property Name                         # sorted
+Get-ADUser -Filter * | Export-Csv -Path .\users.csv -NoTypeInformation    # spreadsheet
 ```

@@ -1,77 +1,111 @@
-PowerShell has no undo button. These four steps apply to every change in this wiki, so the other pages won't repeat them.
+PowerShell has no undo function, and most changes take effect immediately. The four steps below apply to every change described in this wiki.
 
 ```mermaid
 flowchart LR
-    A["1. Look<br/>Get-ADUser"] --> B["2. Preview<br/>-WhatIf"] --> C["3. Run it"] --> D["4. Check<br/>Get-ADUser"]
+    A["1. Review<br/>Get-ADUser"] --> B["2. Preview<br/>-WhatIf"] --> C["3. Run"] --> D["4. Verify<br/>Get-ADUser"]
 ```
 
-**1. Look** at the object. Is this the right Jane Smith?
+## The process
+
+This example disables an account.
+
+**1. Review the object.** Confirm that it is the correct one, since names can be similar. `Get-ADUser` retrieves the user, `-Identity` selects it by username, and `-Properties` adds details that help to identify the person.
 
 ```powershell
-Get-ADUser jsmith -Properties Title, Department
+Get-ADUser -Identity jsmith -Properties Title, Department
 ```
 
-**2. Preview** by adding `-WhatIf`. Nothing changes.
+**2. Preview the change** by adding `-WhatIf`. `Disable-ADAccount` prevents an account from signing in.
 
 ```powershell
-Disable-ADAccount jsmith -WhatIf
+Disable-ADAccount -Identity jsmith -WhatIf
 ```
+
 ```text
 What if: Performing the operation "Set" on target "CN=Jane Smith,OU=Staff,DC=example,DC=com".
 ```
 
-**3. Run it** without `-WhatIf`.
+| Part of the message | Meaning |
+|---|---|
+| `What if:` | This is a preview. Nothing has changed |
+| `operation "Set"` | The type of action. Disabling an account modifies it, so the operation is "Set" |
+| `target "CN=..."` | The object that would be affected. Check this carefully |
+
+**3. Run the command** without `-WhatIf`.
 
 ```powershell
-Disable-ADAccount jsmith
+Disable-ADAccount -Identity jsmith
 ```
 
-**4. Check** the result.
+Most commands that make changes display nothing when they succeed.
+
+**4. Verify the result.**
 
 ```powershell
-Get-ADUser jsmith | Select-Object Name, Enabled
+Get-ADUser -Identity jsmith | Select-Object -Property Name, Enabled
 ```
 
-> 💡 `-WhatIf` shows **which object** you're about to touch. It doesn't promise the command will work, since a permission or password problem may only appear when you run it for real.
+`Select-Object -Property` displays only the listed properties. `Enabled` should now be `False`.
 
-## Being asked first
+## -WhatIf and -Confirm
 
-`-Confirm` makes a command stop and ask. The `Remove-` commands do that already. You'll see `-Confirm:$false` in scripts online, which turns the question off. Leave it out until you're sure of the command.
+| Parameter | Behavior | Does AD change? |
+|---|---|---|
+| `-WhatIf` | Displays the intended action | No |
+| `-Confirm` | Asks for approval before acting | Only if approved |
+| `-Confirm:$false` | Suppresses the confirmation prompt | Yes, immediately |
 
-## Changing many objects at once
+Commands that begin with `Remove-` request confirmation by default. `-Confirm:$false` is common in scripts, where nobody is present to answer. Avoid it when working interactively.
 
-Run the search by itself, read the list, and only then connect it to a change:
+The confirmation prompt offers these choices:
+
+| Key | Effect |
+|---|---|
+| `Y` | Approves this action |
+| `A` | Approves this and all remaining actions |
+| `N` | Skips this action |
+| `L` | Skips this and all remaining actions |
+
+> **Note:** `-WhatIf` confirms which object would be affected. It does not guarantee success. Problems such as missing permissions or a rejected password may appear only when the command runs.
+
+## Change several objects
+
+Review the list of objects before connecting it to a command that makes changes:
 
 ```powershell
-# 1. Who would this affect?
-$users = Get-ADUser -Filter 'Department -eq "Temp Staff"'
-$users | Select-Object Name, SamAccountName
-$users.Count
-
-# 2. Preview
+$users = Get-ADUser -Filter 'Department -eq "Temporary Staff"'
+$users | Select-Object -Property Name, SamAccountName
 $users | Disable-ADAccount -WhatIf
-
-# 3. Do it
 $users | Disable-ADAccount
 ```
 
-Saving the list in `$users` means step 3 acts on the same people you checked in step 1.
+| Line | Purpose |
+|---|---|
+| 1 | Finds the users with `-Filter`, which sets a condition: here, the department equals (`-eq`) "Temporary Staff". Stores them in the variable `$users`. Nothing is displayed |
+| 2 | Displays the list for review |
+| 3 | Previews the change for each user |
+| 4 | Makes the change |
 
-## Keep a copy of the old values
+Storing the list ensures that line 4 affects the same users that were reviewed in line 2. Run the lines one at a time.
 
-Before editing or deleting something, save what it looked like:
-
-```powershell
-Get-ADUser jsmith -Properties * | Export-Clixml .\jsmith-before.xml
-```
-
-It's a record to read from and won't restore the account for you. It does contain personal details, so store it somewhere private and delete it when you're done.
-
-## The change isn't showing up
-
-Another domain controller may not have the update yet. Use `-Server` to make the change and check it in the same place:
+## Record the original values
 
 ```powershell
-Set-ADUser jsmith -Title 'Team Lead' -Server DC01
-Get-ADUser jsmith -Properties Title -Server DC01
+Get-ADUser -Identity jsmith -Properties * | Export-Clixml -Path .\jsmith-before.xml
+Import-Clixml -Path .\jsmith-before.xml
 ```
+
+Line 1 retrieves every property (`*`) and saves it with `Export-Clixml`. Line 2 reads the file back later with `Import-Clixml`. `-Path` is the file location, and `.\` means the current folder.
+
+The file is a record, not a backup: it shows the previous values but cannot restore a deleted account. It contains personal information, so store it securely.
+
+## Account for replication
+
+A change is made on one domain controller and then copied to the others. Until that finishes, another domain controller may still return the old value. Use `-Server` to make and verify a change in the same place:
+
+```powershell
+Set-ADUser -Identity jsmith -Title 'Team Lead' -Server DC01
+Get-ADUser -Identity jsmith -Properties Title -Server DC01
+```
+
+`Set-ADUser` modifies the user, `-Title` is the new job title, and `-Server DC01` sends each command to the domain controller named `DC01`. Without `-Server`, PowerShell selects one automatically.

@@ -4,37 +4,46 @@ A reference/guide for managing Active Directory from PowerShell. Look up the tas
 
 | Task | Command | Details |
 |---|---|---|
-| Look someone up | `Get-ADUser jsmith` | [Finding objects](Finding-Objects) |
-| Unlock an account | `Unlock-ADAccount jsmith` | [Users](User-Account-Administration#unlock-an-account) |
+| Look someone up | `Get-ADUser` | [Finding objects](Finding-Objects) |
+| Unlock an account | `Unlock-ADAccount` | [Users](User-Account-Administration#unlock-an-account) |
 | Reset a password | `Set-ADAccountPassword` | [Users](User-Account-Administration#reset-a-password) |
 | Create a user | `New-ADUser` | [Users](User-Account-Administration#create-a-user) |
-| Disable an account | `Disable-ADAccount jsmith` | [Users](User-Account-Administration#disable-or-enable-an-account) |
-| Add someone to a group | `Add-ADGroupMember 'App-Users' -Members jsmith` | [Groups](Group-Administration-and-Membership#add-or-remove-members) |
-| Manage a computer account | `Get-ADComputer PC-012` | [Computers](Computer-Account-Administration) |
+| Disable an account | `Disable-ADAccount` | [Users](User-Account-Administration#disable-or-enable-an-account) |
+| Add someone to a group | `Add-ADGroupMember` | [Groups](Group-Administration-and-Membership#add-or-remove-members) |
+| Manage a computer account | `Get-ADComputer` | [Computers](Computer-Account-Administration) |
 | Create or change an OU | `New-ADOrganizationalUnit` | [OUs](Organizational-Unit-Administration) |
-| Move, delete or restore something | `Move-ADObject` | [Moving and deleting](Moving-and-Deleting-AD-Objects) |
-| Make sense of an error | | [Troubleshooting](Troubleshooting) |
+| Move an object | `Move-ADObject` | [Moving and deleting](Moving-and-Deleting-AD-Objects#move-an-object) |
+| Restore a deleted object | `Restore-ADObject` | [Moving and deleting](Moving-and-Deleting-AD-Objects#restore-a-deleted-object) |
+| Interpret an error | | [Troubleshooting](Troubleshooting) |
+| Interpret a symbol in a command | | [Syntax reference](Syntax-Reference) |
 
-Already know what you're doing and just forgot the syntax? Use the **[cheat sheet](Cheat-Sheet)**.
+For commands without explanations, use the [cheat sheet](Cheat-Sheet).
 
-## New to AD? Read these in order
+## Recommended reading order
 
-1. [Active Directory basics](Active-Directory-Basics): domains, OUs and those long `CN=...` names
-2. [Before we begin](Before-We-Begin): install the module and check that it works
-3. [Basic command structure](Basic-Command-Structure): how to read any AD command
-4. [Your environment](Your-Environment): what to swap out in the examples
-5. [Finding objects](Finding-Objects): safe practice, since searching changes nothing
-6. [Making changes safely](Making-Changes-Safely): read this before your first change
+| Step | Page | What it covers |
+|---|---|---|
+| 1 | [Active Directory basics](Active-Directory-Basics) | Domains, OUs, groups and distinguished names |
+| 2 | [Before we begin](Before-We-Begin) | Installing and testing the module |
+| 3 | [Basic command structure](Basic-Command-Structure) | How to read any AD command |
+| 4 | [Your environment](Your-Environment) | Which values to replace, and how to find them |
+| 5 | [Finding objects](Finding-Objects) | Searching, filtering and exporting. Read-only |
+| 6 | [Making changes safely](Making-Changes-Safely) | Previewing and verifying changes |
+
+## How the pages are organized
+
+Each task shows the command first, followed by a table that explains its parts. Symbols that appear everywhere, such as `|` and `@{ }`, are explained in the [syntax reference](Syntax-Reference).
 
 ## Names used in the examples
 
-Every page uses the same made-up company, so anything below is yours to replace.
+All examples use the same fictional organization. Replace these values with your own.
 
-| Example | Stands for |
+| Example | Represents |
 |---|---|
 | `example.com`, `DC=example,DC=com` | The domain |
-| `jsmith` | Jane Smith's username |
+| `DC01` | A domain controller |
+| `jsmith` | The username of Jane Smith |
+| `bjones` | The username of a second user |
 | `App-Users` | A group |
 | `PC-012` | A computer |
 | `OU=Staff,DC=example,DC=com` | The OU that holds user accounts |
-| `DC01` | A domain controller |

@@ -1,52 +1,66 @@
-Names to use with `-Properties`, `-Filter` and `Select-Object`. Anything not marked ✅ has to be requested with `-Properties`.
+These names can be used with `-Properties`, `-Filter` and `Select-Object`. Properties marked **Default** are always returned. Request the others with `-Properties`.
 
-## Who they are
+## Identity and contact details
 
-| Property | What it is | Shown by default |
+| Property | Returned | Meaning |
 |---|---|---|
-| `Name` | The object's name in AD, often the full name | ✅ |
-| `GivenName`, `Surname` | First and last name | ✅ |
-| `SamAccountName` | Username | ✅ |
-| `UserPrincipalName` | Email-style sign-in name. Not always their real email | ✅ |
-| `DisplayName` | The name shown in address books | |
-| `EmailAddress` | Email address | |
-| `Title`, `Department`, `Office` | Job details | |
-| `Manager` | Their manager, as a DN | |
-| `Description` | Free text, often used for admin notes | |
+| `Name` | Default | The name of the object in AD, usually the full name |
+| `GivenName` | Default | First name |
+| `Surname` | Default | Last name |
+| `SamAccountName` | Default | Username |
+| `UserPrincipalName` | Default | Sign-in name in email format. It can differ from the email address |
+| `DisplayName` | On request | The name shown in address books |
+| `EmailAddress` | On request | Email address |
+| `Title`, `Department`, `Office` | On request | Job title, department and office location |
+| `Manager` | On request | The manager, stored as a DN |
+| `Description` | On request | Free text, often used for administrative notes |
 
-## Can they sign in?
+## Account status
 
-| Property | What it is | Shown by default |
+| Property | Returned | Meaning |
 |---|---|---|
-| `Enabled` | `False` means someone turned the account off | ✅ |
-| `LockedOut` | Too many wrong passwords | |
-| `AccountExpirationDate` | When the account stops working. Blank means never | |
-| `PasswordExpired` | Whether the password is past its limit | |
-| `PasswordLastSet` | When it was last changed. Blank usually means they must change it at next sign-in | |
-| `PasswordNeverExpires` | Exempt from password expiry | |
+| `Enabled` | Default | `False` means that an administrator disabled the account |
+| `LockedOut` | On request | `True` means that too many incorrect passwords were entered |
+| `AccountExpirationDate` | On request | When the account stops working. Blank means never |
+| `PasswordExpired` | On request | Whether the password must be changed before sign-in |
+| `PasswordLastSet` | On request | When the password was last changed. Blank usually means that a change is required at the next sign-in |
+| `PasswordNeverExpires` | On request | Whether the account is exempt from password expiration |
 
-Check them all at once when someone says they can't sign in:
+*Disabled*, *locked* and *expired* are separate conditions, and each has its own fix:
+
+| Condition | Cause | Resolution |
+|---|---|---|
+| Disabled | An administrator's action | `Enable-ADAccount` |
+| Locked | Too many failed sign-in attempts | `Unlock-ADAccount` |
+| Account expired | The expiration date has passed | `Set-ADAccountExpiration` or `Clear-ADAccountExpiration` |
+| Password expired | The password is too old | The user changes it, or an administrator resets it |
+
+### Check why a user cannot sign in
 
 ```powershell
-$signin = 'LockedOut', 'AccountExpirationDate', 'PasswordExpired', 'PasswordLastSet'
-Get-ADUser jsmith -Properties $signin |
-    Format-List (@('Name', 'Enabled') + $signin)
+$status = 'Enabled', 'LockedOut', 'AccountExpirationDate', 'PasswordExpired', 'PasswordLastSet'
+Get-ADUser -Identity jsmith -Properties $status | Format-List -Property $status
 ```
 
-## Activity
+Line 1 stores five property names in a variable, `$status`. Line 2 retrieves the user with `Get-ADUser -Identity` and uses that list twice: `-Properties` retrieves the values, and `Format-List -Property` displays only those, one per line.
 
-| Property | What it is |
+## Sign-in activity
+
+All of these are returned on request.
+
+| Property | Meaning |
 |---|---|
-| `LastLogonDate` | Last sign-in, up to about two weeks behind |
-| `LastBadPasswordAttempt` | Last wrong password, as seen by the domain controller you asked |
-| `BadLogonCount` | Wrong passwords counted by that domain controller. Others may disagree |
-| `whenCreated`, `whenChanged` | When the object was created and last changed |
+| `LastLogonDate` | The most recent recorded sign-in. It can be up to about 14 days behind |
+| `LastBadPasswordAttempt` | The last incorrect password, as recorded by the domain controller that answered |
+| `BadLogonCount` | The number of incorrect passwords counted by that domain controller. This value is not shared, so others may differ |
+| `whenCreated`, `whenChanged` | When the object was created and last modified |
 
-## Where they are
+## Location and identifiers
 
-| Property | What it is | Shown by default |
+| Property | Returned | Meaning |
 |---|---|---|
-| `DistinguishedName` | Full address in AD | ✅ |
-| `CanonicalName` | The same address in a friendlier form: `example.com/Staff/Jane Smith` | |
-| `MemberOf` | Groups they are directly in, except their primary group (usually Domain Users) | |
-| `SID`, `ObjectGUID` | Permanent IDs that survive renames and moves | ✅ |
+| `DistinguishedName` | Default | The full path to the object |
+| `CanonicalName` | On request | The same path in a simpler format: `example.com/Staff/Jane Smith` |
+| `MemberOf` | On request | The groups to which the user directly belongs. It omits the primary group, which is normally Domain Users |
+| `SID`, `ObjectGUID` | Default | Permanent identifiers that remain the same after a rename |
+| `ObjectClass` | Default | The type of object, such as `user` |

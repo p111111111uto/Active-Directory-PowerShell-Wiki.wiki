@@ -1,105 +1,144 @@
-Nothing on this page changes AD, so it's a good place to experiment. The examples use `Get-ADUser`, but `Get-ADGroup` and `Get-ADComputer` work the same way.
+The commands on this page are read-only. Examples use `Get-ADUser`; `Get-ADGroup` and `Get-ADComputer` accept the same `-Identity`, `-Filter`, `-Properties` and `-SearchBase` parameters.
 
 ```mermaid
 flowchart LR
-    Q{"What do you know?"}
-    Q -- "The username" --> I["Get-ADUser jsmith"]
-    Q -- "Something else<br/>name, department..." --> F["Get-ADUser -Filter"]
-    Q -- "A problem<br/>locked, expired, inactive" --> S["Search-ADAccount"]
+    Q{"What is known?"}
+    Q -- "Username" --> I["Get-ADUser -Identity"]
+    Q -- "Another detail<br/>name, email, department" --> F["Get-ADUser -Filter"]
+    Q -- "Account status<br/>locked, expired, inactive" --> S["Search-ADAccount"]
 ```
 
-## You know the username
+## Look up one user
 
 ```powershell
-Get-ADUser jsmith
+Get-ADUser -Identity jsmith
 ```
 
-This also accepts a DN, SID or GUID. It does **not** accept a full name or an email address. For those, use a filter.
+`-Identity` requires a [unique identifier](Basic-Command-Structure#the--identity-parameter), usually the username. The command returns one user, or an error if no match exists.
 
-## You know something else
+## Request additional properties
+
+A limited set of properties is returned by default. Request others with `-Properties`:
+
+```powershell
+Get-ADUser -Identity jsmith -Properties Title, LastLogonDate | Select-Object -Property Name, Title, LastLogonDate
+```
+
+| Part | Meaning |
+|---|---|
+| `-Properties Title, LastLogonDate` | **Retrieves** these properties from AD, in addition to the default ones |
+| `\|` | Passes the user to the next command |
+| `Select-Object -Property Name, Title, LastLogonDate` | **Displays** only these properties |
+
+The two parameters have similar names but different purposes. If `Select-Object` lists a property that was not retrieved, the column is blank even when AD contains a value.
+
+## Search with a filter
+
+`-Filter` returns every object that meets a condition:
 
 ```powershell
 Get-ADUser -Filter 'Name -like "*Smith*"'
-Get-ADUser -Filter 'UserPrincipalName -eq "jsmith@example.com"'
-Get-ADUser -Filter 'Department -eq "IT" -and Enabled -eq $true'
 ```
 
-| Operator | Means |
+| Part | Meaning |
 |---|---|
-| `-eq`, `-ne` | Is, is not |
-| `-like`, `-notlike` | Matches a `*` pattern, or doesn't |
-| `-gt`, `-lt` | After or before, for dates; more or less, for numbers |
-| `-and`, `-or`, `-not` | Combine or reverse conditions |
+| `-Filter` | Begins the search condition |
+| `' '` | Single quotation marks enclose the entire condition |
+| `Name` | The property to check |
+| `-like` | Compares using a pattern |
+| `"*Smith*"` | The pattern: "Smith" with any characters before or after it |
 
-To use a variable, switch the quotes around:
+More examples:
+
+```powershell
+Get-ADUser -Filter 'UserPrincipalName -eq "jsmith@example.com"'
+Get-ADUser -Filter 'Department -eq "IT" -and Enabled -eq $true'
+Get-ADUser -Filter 'whenCreated -ge "2026-12-01"'
+```
+
+| Line | Finds |
+|---|---|
+| 1 | The user whose sign-in name matches exactly. `-eq` means "equals" |
+| 2 | Users in IT whose accounts are enabled. `-and` requires both conditions, and `$true` means yes |
+| 3 | Accounts created on or after December 1, 2026. `-ge` means "greater than or equal to," which for dates is "on or after" |
+
+See the [full list of operators](Syntax-Reference#operators).
+
+> **Note:** A misspelled property name in a filter can return no results instead of an error. Verify the spelling before concluding that no match exists.
+
+### Use a variable in a filter
 
 ```powershell
 $dept = 'IT'
 Get-ADUser -Filter "Department -eq '$dept'"
 ```
 
-> ⚠️ **No results doesn't always mean no match.** A misspelled property name in a filter can return nothing instead of an error. Check the spelling before you trust an empty result.
+Line 1 stores `IT` in a variable named `dept`. Line 2 encloses the condition in **double** quotation marks, so PowerShell replaces `$dept` with `IT` before the search runs. The value itself is then enclosed in single quotation marks.
 
-## You're looking for a problem
+## Limit the search to one OU
+
+```powershell
+Get-ADUser -Filter * -SearchBase 'OU=Staff,DC=example,DC=com' -SearchScope OneLevel
+```
+
+| Part | Meaning |
+|---|---|
+| `-Filter *` | All users. `Get-ADUser` requires either `-Filter` or `-Identity`, even when no condition is needed |
+| `-SearchBase` | The [DN](Active-Directory-Basics#distinguished-names) of the OU where the search begins |
+| `-SearchScope` | How far the search extends below that OU |
+
+| `-SearchScope` value | Searches |
+|---|---|
+| `Subtree` | The OU and every OU inside it. This is the default |
+| `OneLevel` | Only objects directly inside the OU |
+| `Base` | Only the object named in `-SearchBase` |
+
+## Find accounts by status
+
+`Search-ADAccount` has a switch for each common account condition:
 
 ```powershell
 Search-ADAccount -LockedOut
 Search-ADAccount -AccountDisabled -UsersOnly
 Search-ADAccount -PasswordExpired
-Search-ADAccount -AccountExpiring -TimeSpan 14.00:00:00            # in the next 14 days
-Search-ADAccount -AccountInactive -TimeSpan 90.00:00:00 -UsersOnly # no sign-in for 90 days
+Search-ADAccount -AccountExpiring -TimeSpan 14.00:00:00
+Search-ADAccount -AccountInactive -TimeSpan 90.00:00:00 -UsersOnly
 ```
 
-`-TimeSpan` is written as `days.hours:minutes:seconds`.
-
-> ⚠️ **"Inactive" is approximate.** AD can be up to about two weeks behind on last sign-in dates, by design. That's fine for finding accounts unused for 90 days, and useless for "did they sign in yesterday?"
-
-## Show more details
-
-By default you get about ten properties. Ask for others with `-Properties`:
-
-```powershell
-Get-ADUser jsmith -Properties Title, Department, LastLogonDate
-```
-
-`-Properties` **fetches** and `Select-Object` **displays**. If a column is blank when you know it has a value, you probably forgot to fetch it:
-
-```powershell
-Get-ADUser jsmith -Properties Title | Select-Object Name, Title
-```
-
-See [User properties](User-Properties) for the names.
-
-## What does `*` mean?
-
-It depends on where it is.
-
-| Written as | Means |
+| Parameter | Finds |
 |---|---|
-| `-Filter *` | Every object |
-| `-Properties *` | Every property. Good for exploring one object, slow for thousands |
-| `"Smith*"` | Starts with Smith |
-| `"*Smith"` | Ends with Smith |
-| `"*Smith*"` | Contains Smith |
+| `-LockedOut` | Accounts locked by too many failed sign-in attempts |
+| `-AccountDisabled` | Accounts turned off by an administrator |
+| `-PasswordExpired` | Accounts whose password is past its maximum age |
+| `-AccountExpiring` | Accounts that will reach their expiration date within the time span |
+| `-AccountInactive` | Accounts with no recorded sign-in during the time span |
+| `-TimeSpan 14.00:00:00` | Sets the time span, here 14 days. The format is `days.hours:minutes:seconds` |
+| `-UsersOnly` | Excludes computers. `-ComputersOnly` does the opposite |
 
-Inside a filter, `*` only works with `-like`. With `-eq` it looks for a literal asterisk.
+> **Note:** Inactivity results are approximate. To reduce network traffic, AD updates the shared last sign-in date only when the stored value is roughly 9 to 14 days old. A 90-day search is reliable; a 7-day search is not.
 
-## Search one OU
-
-```powershell
-Get-ADUser -Filter * -SearchBase 'OU=Staff,DC=example,DC=com'
-```
-
-This includes any OUs inside it. Add `-SearchScope OneLevel` to leave those out.
-
-## Save the results
+## Export the results
 
 ```powershell
 Get-ADUser -Filter 'Department -eq "IT"' -Properties Title |
-    Select-Object Name, SamAccountName, Title |
-    Export-Csv .\it-staff.csv -NoTypeInformation
+    Select-Object -Property Name, SamAccountName, Title |
+    Export-Csv -Path .\it-staff.csv -NoTypeInformation
 ```
 
-For a quick look, end with `Format-Table` instead. To just count, wrap it: `(Get-ADUser -Filter *).Count`.
+| Line | Meaning |
+|---|---|
+| 1 | Finds all users in IT and retrieves their title. A line ending in `\|` continues on the next line |
+| 2 | Keeps three properties, which become the columns |
+| 3 | `Export-Csv` saves the result as a spreadsheet. `-Path` sets the file name, and `.\` means the current folder |
+
+`-NoTypeInformation` omits a technical header line that Windows PowerShell 5.1 would otherwise add to the file.
+
+## Count the results
+
+```powershell
+(Get-ADUser -Filter * | Measure-Object).Count
+```
+
+`Measure-Object` counts the objects it receives, and `.Count` returns only the number.
 
 Next: [Making changes safely](Making-Changes-Safely)
